@@ -1,5 +1,6 @@
 # PowerBI-Hospital
 Power BI - Problem Statement 
+
 # 1. Project Overview 
 This Power BI project is a hospital operations and financial performance dashboard built on a Synthea-generated healthcare dataset. It covers patient demographics, clinical encounters, medical procedures, insurance payers, and healthcare facility organizations. 
 
@@ -28,6 +29,7 @@ organizations | One healthcare facility
 Calendar | One calendar date - built with DAX CALENDAR() 
 
 # encounters 
+
 # Column | Description 
 
 Id | Unique identifier for the encounter. Used as the primary key when linking procedures to encounters. 
@@ -59,6 +61,7 @@ Hour | (DAX) Hour of day extracted from START, as an integer from 0 (midnight) t
 Hour Display | (DAX) Hour + 1, giving a 1–24 scale for more intuitive display in visuals. 
 
 # procedures 
+
 # Column | Description 
 
 ENCOUNTER | Foreign key linking to encounters[Id]. Ties each procedure back to the visit it was performed in. 
@@ -74,6 +77,7 @@ COST PER PROCEDURE | Cost of this specific procedure in USD. Summed by the $ Pro
 START | Date/time the procedure was performed. Used to link procedures to the Calendar table for time-based analysis.  
 
 # patients 
+
 # Column | Description 
 
 Id | Unique patient identifier. Referenced by encounters[PATIENT] and procedures[PATIENT]. 
@@ -99,6 +103,7 @@ LAT | Geographic latitude of the patient's address. Used to plot patient locatio
 LON | Geographic longitude of the patient's address. Used alongside LAT on the bubble map. 
 
 # payers 
+
 # Column | Description 
 
 Id | Unique payer identifier. Linked from encounters[PAYER]. 
@@ -114,6 +119,7 @@ ZIP | Zip code of the payer's headquarters. Must be changed from Int64 to Text i
 PHONE | Contact phone number for the payer. 
 
 # organizations 
+
 # Column | Description 
 
 Id | Unique facility identifier. Linked from encounters[ORGANIZATION]. 
@@ -131,6 +137,7 @@ LAT | Geographic latitude of the facility. Used to plot facility locations on th
 LON | Geographic longitude of the facility. Used alongside LAT on the bubble map. 
 
 # Calendar  (DAX) 
+
 # Column | Description 
 
 Date | Full date value. Primary key of the Calendar table. All fact tables connect to this column. 
@@ -190,60 +197,81 @@ Create _Measures Table | In DAX, create an empty table: _Measures = ROW("x", BLA
 Columns marked (*) already exist in the current model. The rest are new and will be added during the build. 
 
 # Age  -  patients  (*) 
+
 -Purpose: The patient's age in whole years. For living patients, age is calculated up to today. For deceased patients, age is calculated up to the date of death. 
 
 -Why we need it: BIRTHDATE alone cannot be used for age grouping or numeric filtering. This converts the birthdate into a usable integer that drives the Age Group column. 
+
 *Age=INT(YEARFRAC('patients'[BIRTHDATE],IF(ISBLANK('patients'[DEATHDATE]),TODAY(),'patients'[DEATHDATE]))) 
 
 # Age Group  -  patients  (*) 
+
 -Purpose: Assigns each patient to an age bracket: Children (under 18), Youth (18-35), Adults (36-55), Old (over 55). 
 
 -Why we need it: Enables grouping patients by life stage in demographic visuals instead of showing individual ages. 
+
 *Age Group = SWITCH(TRUE(), 'patients'[Age] < 18, "Children", 'patients'[Age] <= 35, "Youth",'patients'[Age] <= 55, "Adults", "Old") 
+
 *Note: Fix required: the original formula includes a "Dead" bracket - remove it. IsDeceased handles mortality separately. Also trim leading/trailing spaces from all bracket values. 
 
 # IsDeceased  -  patients  (new) 
+
 -Purpose: A boolean flag (TRUE/FALSE) that marks whether a patient has a recorded death date. 
 
 -Why we need it: Mortality is independent of age group. A deceased patient can be any age.Separating them allows independent filtering on both dimensions. 
+
 *IsDeceased = NOT ISBLANK('patients'[DEATHDATE]) 
 
 # Full Name  -  patients  (*) 
+
 -Purpose: Combines FIRST and LAST name into a single display field. 
 
 -Why we need it: Used in tables and tooltips where showing a patient's full name in one column is cleaner than two separate fields. 
+
 *Full Name = Text.Trim([FIRST]) & " " & Text.Trim([LAST])   (Power Query) 
+
 *Note: Already exists. Add Text.Trim on both FIRST and LAST to avoid spaces in displayed names. 
 
 # Hour  -  encounters  (*) 
+
 -Purpose: Extracts the hour of day from the encounter START time as an integer from 0 to 23. 
 
 -Why we need it: Used as the basis for Hour Display and for hourly distribution analysis to identify peak staffing hours. 
+
 *Hour = HOUR('encounters'[START]) 
 
 # Hour Display  -  encounters  (*) 
+
 -Purpose: Converts the 0-23 hour value to a 1-24 display label for visuals. 
 
 -Why we need it: Showing "1" instead of "0" for midnight is more intuitive for end users reading the hourly chart. 
+
 *Hour Display = 'encounters'[Hour] + 1 
 
 # Total Minutes  -  encounters  (*) 
+
 -Purpose: The duration of an encounter in whole minutes, rounded up. 
 
 -Why we need it: The raw Duration column stores values as a fraction of days and is not directly readable. Total Minutes converts it into a meaningful numeric unit used in all duration-related measures. 
+
 *Total Minutes = Number.RoundUp(Duration.TotalMinutes([STOP] - [START])) (Power Query) 
 
 # Quarter Number  -  Calendar  (new) 
+
 -Purpose: The numeric quarter (1 through 4) for each calendar date. 
 
 -Why we need it: Required for QTD measures and for correct visual sorting of quarters. 
+
 *Quarter Number = INT((MONTH('Calendar'[Date]) + 2) / 3) 
 
 # Quarter  -  Calendar  (new) 
+
 -Purpose: A text label in the format Q1, Q2, Q3, Q4 for display in slicers and chart axes. 
 
 -Why we need it: Used as a slicer on the Financial Overview page and as a chart axis for quarterly trend analysis. 
+
 *Quarter = "Q" & 'Calendar'[Quarter Number] 
+
 *Note: After creating this column, set Sort By Column = Quarter Number to ensure correct sort order in visuals. 
  
 # 6. DAX Measures 
@@ -252,183 +280,242 @@ Measures marked (*) already exist in the current model. All measures reference c
 # Volume Measures 
 
 # Encounters  (*) 
+
 -Measures: Total number of patient visits within the selected date range. 
 
 -Why we need it: The primary operational volume KPI - used on almost every page of the report. 
+
 *Encounters = COUNTROWS('encounters') 
 
 # Patients  (*) 
 -Measures: Count of distinct patients who had at least one encounter. 
 
 -Why we need it: Differs from COUNTROWS(patients) - counts only active patients based on actual visit records, not all patients in the dimension table. 
+
 *Patients = DISTINCTCOUNT('encounters'[PATIENT]) 
+
 *Note: Based on encounters, not the patients table. A patient with no encounters is not counted here. 
 
 # Procedures  (*) 
 -Measures: Total number of medical procedures performed. 
 
 -Why we need it: Complements # Encounters with a clinical volume perspective - one encounter can involve multiple procedures. 
+
 *Procedures = COUNTROWS('procedures') 
 
 # Emergency Encounters  (*) 
+
 -Measures: Count of encounters classified specifically as "emergency". 
 
 -Why we need it: Emergency visits carry the highest cost and resource load. Tracking them separately is critical for capacity and staffing decisions. 
+
 *Emergency Encounters = CALCULATE([# Encounters], 'encounters'[ENCOUNTERCLASS] = "emergency") 
 
 # Inpatient Encounters  (new) 
+
 -Measures: Count of encounters where the patient was admitted as inpatient. 
 
 -Why we need it: Inpatient admissions directly relate to bed capacity and length-of-stay management. 
+
 *Inpatient Encounters = CALCULATE([# Encounters], 'encounters'[ENCOUNTERCLASS] = "inpatient") 
 
 # Outpatient Encounters  (new) 
+
 -Measures: Count of outpatient / ambulatory clinic visits. 
 
 -Why we need it: Balances the encounter mix picture alongside emergency and inpatient volumes.  
+
 *Outpatient Encounters = CALCULATE([# Encounters], 'encounters'[ENCOUNTERCLASS] = "outpatient") 
 
 # % Emergency Rate  (new) 
+
 -Measures: Emergency encounters as a percentage of total encounters. 
 
 -Why we need it: A high rate signals pressure on the emergency department or a gap in preventive and primary care access. 
+
 *% Emergency Rate = DIVIDE([# Emergency Encounters], [# Encounters], BLANK()) 
 
 # % Encounters by Class  (new) 
+
 -Measures: Each encounter type's share of total encounter count in the current filter context. 
 
 -Why we need it: Powers the Donut chart on the Operations page to display the encounter type mix as percentages. 
+
 *% Encounters by Class = DIVIDE([# Encounters], CALCULATE([# Encounters], ALL('encounters'[ENCOUNTERCLASS])), BLANK()) 
 
 # Avg Encounters per Patient  (new) 
+
 -Measures: Average number of visits per distinct patient. 
 
 -Why we need it: Measures care utilization intensity. A higher average may indicate strong follow-up care or a high proportion of chronic condition patients. 
+
 *Avg Encounters per Patient = DIVIDE([# Encounters], [# Patients], BLANK()) 
 
 # Financial Measures
 
 # $ Total Revenue  (*) 
+
 -Measures: Sum of TOTAL_CLAIM_COST across all encounters - the total billed amount. 
 
 -Why we need it: The primary financial KPI. Represents total billing regardless of who pays. 
+
 *$ Total Revenue = SUM('encounters'[TOTAL_CLAIM_COST]) 
 
 # $ Payer Coverage  (*) 
+
 -Measures: Sum of PAYER_COVERAGE - the portion paid by insurance companies. 
 
 -Why we need it: Compared against Total Revenue to measure how effectively insurance absorbs the billing. 
+
 *$ Payer Coverage = SUM('encounters'[PAYER_COVERAGE]) 
 
 # $ Patient Out of Pocket  (*) 
+
 -Measures: The amount patients are responsible for after insurance coverage. 
 
 -Why we need it: Measures the real financial burden on patients. A key indicator of care accessibility and contract quality. 
+
 *$ Patient Out of Pocket = [$ Total Revenue] - [$ Payer Coverage] 
  
 # $ Procedure Cost  (*) 
+
 -Measures: Total cost of all medical procedures performed. 
 
 -Why we need it: Complements $ Total Revenue with a clinical cost lens - useful for procedure-level profitability analysis. 
+
 *$ Procedure Cost = SUM('procedures'[COST PER PROCEDURE]) 
+
 *Note: Requires fixing the column name typo in Power Query first: "COST PER PORCEDURE" must be renamed to "COST PER PROCEDURE". 
 
 # % Coverage Rate  (*) 
+
 -Measures: The percentage of total billed revenue that insurance covers. 
 
 -Why we need it: The core metric for evaluating payer contract quality. Compared across payers and over time. 
+
 *% Coverage Rate = DIVIDE([$ Payer Coverage], [$ Total Revenue], BLANK()) 
+
 *Note: Fixed from original: alternate result changed from 0 to BLANK(). Returning 0 falsely implies zero coverage when no data exists. 
 
 # $ Avg Revenue per Encounter  (new) 
+
 -Measures: Average billed amount per visit. 
 
 -Why we need it: Measures the financial yield of each encounter. 
+
 *$ Avg Revenue per Encounter = DIVIDE([$ Total Revenue], [# Encounters], BLANK()) 
 
 # $ Avg Procedure Cost  (new) 
+
 -Measures: Average cost of a single medical procedure. 
 
 -Why we need it: Used to compare procedure pricing across types and facilities, and to track cost changes over time. 
+
 *$ Avg Procedure Cost = DIVIDE([$ Procedure Cost], [# Procedures], BLANK()) 
 
 # % Revenue by Payer  (new) 
+
 -Measures: Each payer's share of total revenue in the current filter context. 
 
 -Why we need it: Reveals revenue concentration risk. A single payer representing over 60% of revenue is a contractual risk. 
+
 *% Revenue by Payer = DIVIDE([$ Total Revenue], CALCULATE([$ Total Revenue], ALL('payers'[NAME])), BLANK()) 
 
 # Time Intelligence Measures 
 
 # $ Total Revenue LY  (*) 
+
 -Measures: Total revenue for the same period in the prior year. 
 
 -Why we need it: The baseline for all YoY calculations. 
+
 *$ Total Revenue LY = CALCULATE([$ Total Revenue], DATEADD('Calendar'[Date], 1, YEAR)) 
+
 *Note: Fix: add formatString "#,0.00" for consistent display with $ Total Revenue. 
  
 # Delta $ Total Revenue YoY  (*) 
+
 -Measures: The absolute dollar change in revenue compared to the same period last year. 
 
 -Why we need it: Complements the percentage change - a 10% growth on $1M is far more significant than 10% on $100K. 
+
 *Delta $ Total Revenue YoY = VAR PY = CALCULATE([$ Total Revenue], DATEADD('Calendar'[Date], -1, YEAR)) RETURN [$ Total Revenue] - PY 
+
 *Note: Fixed from original: removed non-standard backtick notation. 
 
 # % Total Revenue YoY  (*) 
+
 -Measures: Year-over-year revenue growth rate as a percentage. 
 
 -Why we need it: Shows whether revenues are growing or declining vs. last year. 
+
 *% Total Revenue YoY = DIVIDE([$ Total Revenue] - [$ Total Revenue LY], [$ Total Revenue LY], BLANK()) 
 
 # $ Total Revenue YTD  (new) 
+
 -Measures: Cumulative revenue from the start of the year to the current date. 
 
 -Why we need it: Tracks progress toward annual goals. 
+
 *$ Total Revenue YTD = TOTALYTD([$ Total Revenue], 'Calendar'[Date]) 
+
 *Note: Requires Calendar to be marked as a Date Table. 
 
 # $ Total Revenue MTD  (new) 
+
 -Measures: Cumulative revenue from the start of the current month. 
 
 -Why we need it: Tracks in-month performance before the month closes. 
+
 *$ Total Revenue MTD = TOTALMTD([$ Total Revenue], 'Calendar'[Date]) 
 
 # $ Revenue 3M Rolling Avg  (new) 
+
 -Measures: Average monthly revenue over the trailing three months. 
 
 -Why we need it: Smooths out seasonal spikes and reveals the underlying revenue trend more clearly than the raw monthly line. 
+
 *$ Revenue 3M Rolling Avg = AVERAGEX(DATESINPERIOD('Calendar'[Date], LASTDATE('Calendar'[Date]), -3, MONTH), [$ Total Revenue]) 
 
 # Patient & Operational Measures 
 
 # Deceased Patients  (new) 
+
 -Measures: Count of patients who have a recorded DEATHDATE. 
 
 -Why we need it: A clinical outcome indicator used alongside % Mortality Rate. 
+
 *#Deceased Patients = CALCULATE(DISTINCTCOUNT('patients'[Id]), NOT ISBLANK('patients'[DEATHDATE])) 
 
 # % Mortality Rate  (new) 
+
 -Measures: Deceased patients as a percentage of all patients in the patients table. 
 
 -Why we need it: A population-level health quality indicator. A rising rate warrants clinical investigation. 
+
 *% Mortality Rate = DIVIDE([# Deceased Patients], COUNTROWS('patients'), BLANK()) 
 
 # Avg Duration (Minutes)  (new) 
+
 -Measures: Average encounter duration in minutes. 
 
 -Why we need it: Measures operational efficiency per encounter class. 
+
 *Avg Duration (Minutes) = DIVIDE(SUM('encounters'[Total Minutes]), [# Encounters], BLANK()) 
 
 # Encounters Rank by Org  (new) 
+
 -Measures: Ranks each healthcare facility by encounter count, with 1 being the highest volume. 
 
 -Why we need it: Used to identify the busiest facilities for resource allocation and performance benchmarking. 
+
 *#Encounters Rank by Org = RANKX(ALL('organizations'[NAME]), [# Encounters],, DESC, DENSE) 
 
 # 7. Report Pages 
 Every visual below uses only columns and measures confirmed to exist in the current model or created in the steps above. 
 
 # Page 1 - Home  (new) 
+
 -Purpose: Main entry point. Gives executives a quick KPI snapshot and navigation buttons to all other pages. 
 
 -Visuals: 
@@ -443,6 +530,7 @@ Every visual below uses only columns and measures confirmed to exist in the curr
 -Data source: encounters (all financial and volume measures), Calendar[Year], organizations[NAME] 
 
 # Page 2 - Financial Overview 
+
 -Purpose: Revenue, payer coverage, and patient out-of-pocket analysis for finance and revenue cycle teams. 
 
 -Visuals: 
@@ -461,11 +549,11 @@ Every visual below uses only columns and measures confirmed to exist in the curr
 -Data source: encounters[TOTAL_CLAIM_COST, PAYER_COVERAGE], payers[NAME], Calendar[Date, Year, Month Number, Quarter] 
 
 # Page 3 - Patient Demographics  (new) 
+
 -Purpose: Patient population profile by age, gender, race, and geographic location.  
 
 -Visuals: 
-* 4 KPI cards: # Patients, # Deceased Patients, % Mortality Rate, Avg Encounters per 
-Patient
+* 4 KPI cards: # Patients, # Deceased Patients, % Mortality Rate, Avg Encounters per Patient
 * Bar chart: # Encounters by patients[Age Group]
 * Donut chart: # Patients by patients[GENDER]
 * Bar chart: # Patients by patients[RACE]
@@ -481,11 +569,11 @@ Patient
 -Data source: patients[Id, BIRTHDATE, DEATHDATE, GENDER, RACE, STATE, LAT, LON, Age Group] 
 
 # Page 4 - Operations & Efficiency  (new) 
+
 -Purpose: Encounter volume, class mix, duration, hourly patterns, and top procedures for operations teams. 
 
 -Visuals: 
-* 5 KPI cards: # Encounters, # Emergency Encounters, % Emergency Rate, Avg Duration 
-(Minutes), # Procedures
+* 5 KPI cards: # Encounters, # Emergency Encounters, % Emergency Rate, Avg Duration (Minutes), # Procedures
 * Donut chart: # Encounters by encounters[ENCOUNTERCLASS]
 * Horizontal bar chart: Avg Duration (Minutes) by ENCOUNTERCLASS
 * Line chart: # Encounters by month - volume trend over time
@@ -501,6 +589,7 @@ Patient
 -Data source: encounters[ENCOUNTERCLASS, Total Minutes, Hour Display, REASONDESCRIPTION], procedures[DESCRIPTION, COST PER PROCEDURE] 
 
 # Page 5 - Payer Analysis  (new) 
+
 -Purpose: Payer performance, coverage effectiveness, and patient financial burden broken down by insurer. 
 
 -Visuals:  
@@ -518,6 +607,7 @@ Patient
 -Data source: payers[NAME, STATE_HEADQUARTERED], encounters[TOTAL_CLAIM_COST, PAYER_COVERAGE] via encounters[PAYER] to payers[Id] 
 
 # Page 6 - Geographic & Facilities  (new) 
+
 -Purpose: Revenue and volume distribution by facility and patient geography to support expansion and resource decisions. 
 
 -Visuals: 
