@@ -510,7 +510,10 @@ Patient
 * Scorecard table: payers[NAME] | # Encounters | $ Total Revenue | $ Payer Coverage | $ Patient Out of Pocket | % Coverage Rate - with conditional formatting on coverage rate
 * Line chart: % Coverage Rate by year for the top payers 
 
--Slicers: - Calendar[Year] - payers[STATE_HEADQUARTERED] - organizations[NAME] 
+-Slicers: 
+* Calendar[Year]
+* payers[STATE_HEADQUARTERED]
+* organizations[NAME] 
 
 -Data source: payers[NAME, STATE_HEADQUARTERED], encounters[TOTAL_CLAIM_COST, PAYER_COVERAGE] via encounters[PAYER] to payers[Id] 
 
